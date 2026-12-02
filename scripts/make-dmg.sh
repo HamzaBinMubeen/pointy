@@ -9,7 +9,11 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-"$ROOT/scripts/build-app.sh"
+# The shared build is signed ad-hoc, never with a personal "Apple Development"
+# certificate: Apple can revoke that certificate, and then every copy anyone
+# installed is killed at launch (1.0.1 was). Ad-hoc keeps the Open Anyway path
+# below. A paid "Developer ID Application" identity can be passed instead.
+POINTY_SIGN_IDENTITY="${POINTY_SIGN_IDENTITY:--}" "$ROOT/scripts/build-app.sh"
 
 VERSION="$(plutil -extract CFBundleShortVersionString raw "$ROOT/build/Pointy.app/Contents/Info.plist")"
 STAGE="$(mktemp -d)"
