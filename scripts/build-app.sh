@@ -31,15 +31,32 @@ cp "$ROOT/app/AppIcon.icns" "$ROOT/app/MenuIcon.png" "$ROOT/app/MenuIcon@2x.png"
 # (free: add any Apple ID in Xcode › Settings › Accounts) is one identity for
 # every build. Without it the build is signed ad-hoc, macOS treats each rebuild
 # as a new app, and the mic has to be switched off and on again in System
-# Settings after every build. Sharing the app with others needs a paid
-# Developer ID and notarisation on top of this.
-IDENTITY="${POINTY_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | sed -n 's/.*"\(Apple Development: [^"]*\)".*/\1/p' | head -1)}"
-if [[ -n "$IDENTITY" ]]; then
+# Settings after every build.
+#
+# A revoked certificate is worse than none: macOS kills the app at launch
+# ("Code Signature Invalid"), and `security find-identity -v` still lists it as
+# valid, because it doesn't check revocation. So each certificate is checked
+# with Apple (OCSP) first, and a revoked or expired one is skipped.
+# POINTY_SIGN_IDENTITY overrides the choice ("-" signs ad-hoc).
+usable_identity() {
+  local hash pem
+  for hash in $(security find-identity -v -p codesigning | sed -n 's/.*) \([0-9A-F]\{40\}\) "Apple Development: .*/\1/p'); do
+    pem="$(security find-certificate -a -Z -p | awk -v h="$hash" '/^SHA-1 hash:/ {take = ($3 == h)} take && /BEGIN CERT/,take && /END CERT/')"
+    [[ -n "$pem" ]] || continue
+    if security verify-cert -q -c /dev/stdin -p codeSign -R ocsp <<<"$pem" >/dev/null 2>&1; then
+      echo "$hash"
+      return
+    fi
+    echo "skipping certificate $hash: it is revoked or expired" >&2
+  done
+}
+IDENTITY="${POINTY_SIGN_IDENTITY:-$(usable_identity)}"
+if [[ -n "$IDENTITY" && "$IDENTITY" != "-" ]]; then
   codesign --force --sign "$IDENTITY" "$APP"
   echo "signed with $IDENTITY"
 else
   codesign --force --sign - "$APP"
-  echo "signed ad-hoc: no Apple Development certificate (the mic grant will reset on each build)"
+  echo "signed ad-hoc (the mic grant will reset on each build)"
 fi
 echo "built $APP ($VERSION)"
 

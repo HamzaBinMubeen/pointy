@@ -168,7 +168,8 @@ scripts/make-dmg.sh              # make build/Pointy-<version>.dmg
 
 - The build signs with your Apple Development certificate if you have one (free: add
   your Apple ID in Xcode › Settings › Accounts). This keeps the microphone permission
-  between builds.
+  between builds. A revoked or expired certificate is skipped. The DMG is always signed
+  without one, so Apple revoking a personal certificate can't break installed copies.
 - The app and the extension share one version number, set in `extension/manifest.json`.
 - The website is in `site/` and is published to GitHub Pages when `main` changes.
 - Without the Mac app (for example on Linux), `node server/server.mjs` runs the same
